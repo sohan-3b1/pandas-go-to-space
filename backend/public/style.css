@@ -1,0 +1,75 @@
+:root {
+  --bg: #f3f6fb;
+  --panel: #fdfdfd;
+  --text: #111827;
+  --muted: #6b7280;
+  --accent: #3b82f6;
+  --accent-2: #22c55e;
+  --border: #e5e7eb;
+  --row: #eef2f7;
+}
+
+/* Base */
+html, body { height: 100%; }
+body {
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Layout */
+.container { max-width: 960px; margin: 0 auto; padding: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.section-title { margin: 0 0 12px 0; font-size: 22px; }
+
+/* Controls */
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
+  width: 100%;
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+}
+textarea { resize: vertical; min-height: 80px; }
+.btn, button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: #6b7280; color:#fff; cursor: pointer; }
+.btn.primary, button.primary { background: #6b7280; color: #fff; border-color: #6b7280; }
+.btn.danger, button.danger { background: #6b7280; border-color: #6b7280; color: #fff; }
+.btn.success, button.success { background: #6b7280; border-color: #6b7280; color: #fff; }
+.btn.dark, button.dark { background: #6b7280; border-color: #6b7280; color: #fff; }
+.btn:hover, button:hover { filter: brightness(0.95); }
+
+/* Force grey for any special button classes/ids declared inline in pages */
+button.update, .update,
+button.delete, .delete,
+.logout,
+.submissions-btn,
+.approve, .reject, .view,
+.btn.refresh,
+#moveButton,
+#teamStatusToggle, #teamStatusHide {
+  background: #6b7280 !important;
+  border-color: #6b7280 !important;
+  color: #fff !important;
+}
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+thead th { background: var(--row); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Page-specific helpers to harmonize existing markup */
+.team, .exercise { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.planet img { max-width: 320px; border-radius: 12px; }
+.planet p, .exercise p { color: var(--text); }
+.exercise .approved { color: #16a34a; }
+.exercise .pending { color: #b45309; }
+.exercise .rejected { color: #b91c1c; }
+
+/* Approvals ":root" override (if page had dark vars) */
+:root { color-scheme: light; }

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Approve Submissions</title>
+  <style>
+    :root {
+      --bg: #0f1220; --panel: #181b2e; --text: #e6e8ef; --muted: #9aa3b2;
+      --accent: #41d1a7; --accent-2: #00b3ff; --danger: #ff5370; --border: #2a2f45;
+      --row: #1b1f36;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font-family: Inter, system-ui, Arial, sans-serif; background: var(--bg); color: var(--text); }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    header h1 { font-size: 22px; margin: 0; letter-spacing: 0.2px; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .input { background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 10px; outline: none; }
+    .search { width: 280px; }
+    .btn { cursor: pointer; border: 1px solid var(--border); padding: 10px 12px; border-radius: 10px; color: var(--text); background: var(--panel); }
+    .btn:hover { filter: brightness(1.1); }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; color: #08131a; font-weight: 600; }
+    .btn.refresh { background: var(--row); }
+    .summary { color: var(--muted); margin: 8px 0 16px; font-size: 14px; }
+    .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { background: #14182b; position: sticky; top: 0; z-index: 1; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tbody tr:hover { background: var(--row); }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    td .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #c9def0; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #24304a; color: #a7c1ff; font-size: 12px; }
+    .answer { max-width: 380px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e9f3ff; }
+    .actions { display: flex; gap: 8px; }
+    .approve { background: #133f33; border: 1px solid #1f6f57; color: #aaf0d3; }
+    .reject { background: #40192a; border: 1px solid #6f2340; color: #ffb3c6; }
+    .view { background: #1a2c46; border: 1px solid #29466f; color: #c7dcff; margin-top: 8px; }
+    .empty { text-align: center; color: var(--muted); padding: 24px; }
+    .badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #24304a; color: #b9c7e6; font-size: 12px; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; padding: 20px; }
+    .modal.open { display: flex; }
+    .modal-card { width: min(900px, 95vw); max-height: 85vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .modal-title { margin: 0; font-size: 16px; }
+    .modal-body { padding: 16px; }
+    pre { white-space: pre-wrap; word-wrap: break-word; background: #111528; padding: 12px; border-radius: 8px; border: 1px solid #232947; }
+    .toast { position: fixed; right: 16px; bottom: 16px; padding: 10px 14px; border-radius: 10px; background: #1e263a; color: var(--text); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.25); opacity: 0; transform: translateY(10px); transition: all .2s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 760px) { .search { width: 100%; } .answer { max-width: 200px; } header { flex-direction: column; gap: 12px; align-items: flex-start; } }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Approve Submissions <span id="countBadge" class="badge">0</span></h1>
+      <div class="controls">
+        <input id="search" class="input search" placeholder="Search team, planet, or task" />
+        <button id="refreshBtn" class="btn refresh">Refresh</button>
+        <label style="display:flex; align-items:center; gap:8px; color: var(--muted);">
+          <input id="autoRefresh" type="checkbox" /> Auto-refresh (10s)
+        </label>
+      </div>
+    </header>
+
+    <div class="summary" id="summary">Loading pending submissions…</div>
+
+    <div class="table-wrap">
+      <table id="submissionsTable">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Team</th>
+            <th>Planet</th>
+            <th>Task</th>
+            <th>Answer</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td colspan="6" class="empty">No data</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="answerModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="answerTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="answerTitle" class="modal-title">Answer</h3>
+        <div>
+          <button id="copyBtn" class="btn view" title="Copy to clipboard">Copy</button>
+          <button id="closeModal" class="btn">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <pre id="answerContent"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let allSubs = [];
+    const tbody = document.querySelector('#submissionsTable tbody');
+    const summary = document.getElementById('summary');
+    const countBadge = document.getElementById('countBadge');
+
+    function escapeHTML(str) {
+      if (str == null) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    async function fetchSubmissions() {
+      try {
+        summary.textContent = 'Loading pending submissions…';
+        const res = await fetch('/api/submissions/pending');
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed to load');
+        const rows = data.submissions || [];
+        // Dedupe client-side: keep latest per team_id + exercise_id
+        const byKey = new Map();
+        for (const s of rows) {
+          const key = `${s.team_id}:${s.exercise_id}`;
+          const prev = byKey.get(key);
+          if (!prev || Number(s.submission_id) > Number(prev.submission_id)) {
+            byKey.set(key, s);
+          }
+        }
+        allSubs = Array.from(byKey.values());
+        // Mark all current pending as seen so the teacher panel badge clears
+        const maxId = allSubs.reduce((m, s) => Math.max(m, Number((s.submission_id||0))), 0);
+        const prevSeen = Number(localStorage.getItem('teacher_last_seen_submission') || 0);
+        if (maxId > prevSeen) localStorage.setItem('teacher_last_seen_submission', String(maxId));
+        countBadge.textContent = allSubs.length;
+        summary.textContent = allSubs.length ? `Showing ${allSubs.length} pending submission(s)` : 'No pending submissions';
+        renderTable();
+      } catch (err) {
+        console.error(err);
+        summary.textContent = 'Failed to load submissions';
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHTML(err.message)}</td></tr>`;
+      }
+    }
+
+    function renderTable() {
+      const q = (document.getElementById('search').value || '').toLowerCase().trim();
+      let rows = allSubs;
+      if (q) {
+        rows = rows.filter(s =>
+          String(s.team_name || '').toLowerCase().includes(q) ||
+          String(s.planet_name || '').toLowerCase().includes(q) ||
+          String(s.task || '').toLowerCase().includes(q) ||
+          String(s.team_id || '').toLowerCase().includes(q)
+        );
+      }
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">No matching submissions</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(sub => {
+        const ans = String(sub.answer ?? '').trim();
+        const clipped = ans.length > 120 ? ans.slice(0, 120) + '…' : ans;
+        return `
+          <tr>
+            <td><span class="mono">#${escapeHTML(sub.submission_id)}</span></td>
+            <td>
+              <div><strong>${escapeHTML(sub.team_name)}</strong></div>
+              <div class="mono" style="color:var(--muted)">ID ${escapeHTML(sub.team_id)}</div>
+            </td>
+            <td><span class="pill">${escapeHTML(sub.planet_name)}</span></td>
+            <td>${escapeHTML(sub.task)}</td>
+            <td>
+              <div class="answer">${escapeHTML(clipped || '(no answer)')}</div>
+              ${ans ? `<button class=\"btn view\" onclick=\"openAnswer(${sub.submission_id})\">View</button>` : ''}
+            </td>
+            <td>
+              <div class="actions">
+                <button class="btn approve" onclick="approve(${sub.submission_id})">Approve</button>
+                <button class="btn reject" onclick="reject(${sub.submission_id})">Reject</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function approve(id) {
+      try {
+        const res = await fetch(`/api/submissions/${id}/approve`, { method: 'POST' });
+        const result = await res.json();
+        if (result.success) { toast('Approved'); await fetchSubmissions(); }
+        else { throw new Error(result.error || 'Approve failed'); }
+      } catch (e) { toast(e.message); }
+    }
+
+    async function reject(id) {
+      try {
+        if (!confirm('Reject this submission?')) return;
+        const res = await fetch(`/api/submissions/${id}/reject`, { method: 'POST' });
+        const result = await res.json();
+        if (result.success) { toast('Rejected'); await fetchSubmissions(); }
+        else { throw new Error(result.error || 'Reject failed'); }
+      } catch (e) { toast(e.message); }
+    }
+
+    function openAnswer(id) {
+      const sub = allSubs.find(s => s.submission_id === id);
+      if (!sub) return;
+      const modal = document.getElementById('answerModal');
+      document.getElementById('answerTitle').textContent = `${sub.team_name} • ${sub.task}`;
+      document.getElementById('answerContent').textContent = sub.answer || '';
+      modal.classList.add('open');
+    }
+
+    function closeModal() { document.getElementById('answerModal').classList.remove('open'); }
+    function copyAnswer() {
+      const txt = document.getElementById('answerContent').textContent;
+      navigator.clipboard.writeText(txt).then(() => toast('Copied'));
+    }
+    function setupAutoRefresh(on) { if (window._t) clearInterval(window._t); if (on) window._t = setInterval(fetchSubmissions, 10000); }
+
+    document.getElementById('refreshBtn').addEventListener('click', fetchSubmissions);
+    document.getElementById('search').addEventListener('input', renderTable);
+    document.getElementById('autoRefresh').addEventListener('change', (e) => setupAutoRefresh(e.target.checked));
+    document.getElementById('closeModal').addEventListener('click', closeModal);
+    document.getElementById('copyBtn').addEventListener('click', copyAnswer);
+    document.getElementById('answerModal').addEventListener('click', (e) => { if (e.target.id === 'answerModal') closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    fetchSubmissions();
+  </script>
+</body>
+</html>

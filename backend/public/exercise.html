@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Planet Exercises - Pandas Go To Space</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1 id="planetName">Planet: Loading...</h1>
+    <img id="planetImage" src="" alt="Planet Image" style="max-width:300px;border-radius:10px;">
+    <p id="planetDescription"></p>
+
+    <h3>Exercises</h3>
+    <div id="exercisesContainer"></div>
+
+    <button id="moveButton" style="display:none" onclick="goToMovePage()">✔ All Done! Move to Next Planet</button>
+    <p><a href="index.html">← Back to Dashboard</a></p>
+  </div>
+
+  <script>
+    const teamId = new URLSearchParams(window.location.search).get('team_id');
+    if (!teamId) location.href = 'create_team.html';
+
+    async function loadPlanet() {
+      const res = await fetch(`/api/team/${teamId}/planet`);
+      const planet = await res.json();
+      document.getElementById('planetName').innerText = `Planet: ${planet.name}`;
+      document.getElementById('planetImage').src = `/assets/${planet.image_url}`;
+      document.getElementById('planetDescription').innerText = planet.description;
+
+      const exRes = await fetch(`/api/planet/${planet.planet_id}/exercises`);
+      const exercises = await exRes.json();
+
+      const container = document.getElementById('exercisesContainer');
+      exercises.forEach(ex => {
+        const div = document.createElement('div');
+        div.className = 'exercise';
+        div.innerHTML = `<strong>${ex.task}</strong><br>
+                         <a href="${ex.instructions_url}" target="_blank">Instructions</a><br>
+                         <label><input type="checkbox" onchange="checkAllDone()"> Mark as done</label>`;
+        container.appendChild(div);
+      });
+    }
+
+    function checkAllDone() {
+      const allChecked = [...document.querySelectorAll('input[type=checkbox]')].every(cb => cb.checked);
+      document.getElementById('moveButton').style.display = allChecked ? 'inline-block' : 'none';
+    }
+
+    function goToMovePage() {
+      window.location.href = `move.html?team_id=${teamId}`;
+    }
+
+    loadPlanet();
+  </script>
+</body>
+</html>

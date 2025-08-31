@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Leaderboard - Pandas Go To Space</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🏆 Leaderboard</h1>
+    <table id="leaderboard" border="1" cellspacing="0" cellpadding="10">
+      <thead>
+        <tr>
+          <th>Team</th>
+          <th>Stars</th>
+          <th>Fuel</th>
+          <th>Gears</th>
+          <th>Research</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p><a href="index.html">← Back to Dashboard</a></p>
+  </div>
+
+  <script>
+    async function loadLeaderboard() {
+      const res = await fetch("/leaderboard");
+      const data = await res.json();
+      if (!data.success) return alert("Failed to load leaderboard");
+
+      const tbody = document.querySelector("#leaderboard tbody");
+      data.leaderboard.forEach(team => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${team.team_name}</td>
+          <td>${team.stars}</td>
+          <td>${team.fuel}</td>
+          <td>${team.gears}</td>
+          <td>${team.research}</td>`;
+        tbody.appendChild(row);
+      });
+    }
+
+    loadLeaderboard();
+  </script>
+</body>
+</html>

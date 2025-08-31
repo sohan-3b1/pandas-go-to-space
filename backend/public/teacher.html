@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Teacher Panel - Pandas Go to Space</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #121232; color: white; margin: 20px; }
+    h1 { text-align: center; }
+    .logout { float: right; background:#444; color:#fff; padding:5px 12px; border:none; border-radius:6px; cursor:pointer; margin-bottom:20px; }
+    .team { background:#1d1d3f; padding:15px; margin:15px 0; border-radius:10px; }
+    .team h3 { margin:0 0 8px 0; color:#00d8ff; }
+    select, button { margin-top:10px; padding:5px; border-radius:5px; }
+    button.delete { background:red; color:white; border:none; }
+    button.update { background:green; color:white; border:none; margin-left:10px; }
+    ul { padding-left: 20px; }
+    hr { border:0; border-top:1px solid #444; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px; }
+    .actions { display:flex; gap:10px; align-items:center; }
+    .submissions-btn { position: relative; padding:8px 12px; border-radius:8px; border:none; background:#2a4b8a; color:#fff; cursor:pointer; }
+    .submissions-btn .dot { position:absolute; top:-4px; right:-4px; width:10px; height:10px; background:#ff4d4f; border-radius:50%; border:2px solid #121232; display:none; }
+  </style>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Server-side session check (prevents back-button entry)
+    (async () => {
+      try {
+        const r = await fetch('/api/teacher/session');
+        if (!r.ok) throw new Error('not auth');
+      } catch (_) {
+        window.location.replace('teacher-login.html');
+      }
+    })();
+    window.addEventListener('pageshow', async () => {
+      try {
+        const r = await fetch('/api/teacher/session');
+        if (!r.ok) throw new Error();
+      } catch (_) {
+        window.location.replace('teacher-login.html');
+      }
+    });
+
+    async function logout() {
+      try { await fetch('/api/teacher/logout', { method: 'POST' }); } catch (_) {}
+      window.location.replace('teacher-login.html');
+    }
+
+    async function loadTeams() {
+      const [teamRes, planetsRes, statusRes] = await Promise.all([
+        fetch('/api/teams'),
+        fetch('/api/planets'),
+        fetch('/api/teams/status')
+      ]);
+      if (!teamRes.ok || !planetsRes.ok) {
+        document.getElementById('teamContainer').textContent = 'Failed to load.';
+        return;
+      }
+      const teams = await teamRes.json();
+      const planets = await planetsRes.json();
+      let statuses = [];
+      if (statusRes.ok) {
+        try {
+          const s = await statusRes.json();
+          statuses = s.success ? s.statuses : [];
+        } catch (_) {}
+      }
+      const statusMap = Object.fromEntries((statuses||[]).map(s => [ (s.TEAM_ID ?? s.team_id), s ]));
+      const planetMap = Object.fromEntries(planets.map(p => [p.planet_id, p.name]));
+
+      const container = document.getElementById('teamContainer');
+      container.innerHTML = '';
+      for (const team of teams) {
+        const div = document.createElement('div');
+        div.className = 'team';
+
+        const memberRes = await fetch(`/api/team-members/${team.team_id}`);
+        const members = memberRes.ok ? await memberRes.json() : [];
+
+        const currentPlanetName = planetMap[team.current_planet_id] || 'Unknown';
+        const st = statusMap[team.team_id] || {};
+        const approved = st.APPROVED_COUNT ?? st.approved_count ?? 0;
+        const pending = st.PENDING_COUNT ?? st.pending_count ?? 0;
+        const lastAt = st.LAST_SUBMITTED_AT ?? st.last_submitted_at ?? null;
+        const lastFmt = lastAt ? new Date(lastAt).toLocaleString() : '—';
+
+        div.innerHTML = `
+          <h3>Team: <strong>${team.team_name}</strong> (ID: ${team.team_id})</h3>
+          <p>Current Planet: <strong>${currentPlanetName}</strong> (ID: ${team.current_planet_id})</p>
+          <p>Stars: ${team.stars} | Fuel: ${team.fuel} | Gears: ${team.gears} | Research: ${team.research}</p>
+          <p>Status: <span style="color:#00d8ff">Approved:</span> ${approved} | <span style="color:#ffb74d">Pending:</span> ${pending} | <span style="color:#9aa3b2">Last:</span> ${lastFmt}</p>
+          <p>Members:</p>
+          <ul>${members.map(m => `<li>${m.member_name}</li>`).join('')}</ul>
+
+          <label>Change Planet:
+            <select id="planet-${team.team_id}">
+              ${planets.map(p => `
+                <option value="${p.planet_id}" ${p.planet_id === team.current_planet_id ? 'selected' : ''}>${p.name} (${p.planet_id})</option>
+              `).join('')}
+            </select>
+            <button class="update" onclick="updatePlanet(${team.team_id})">Update</button>
+          </label>
+
+          <br><br>
+          <button class="delete" onclick="deleteTeam(${team.team_id})">Delete Team</button>
+        `;
+
+        container.appendChild(div);
+        container.appendChild(document.createElement('hr'));
+      }
+    }
+
+    async function updatePlanet(teamId) {
+      const select = document.getElementById(`planet-${teamId}`);
+      const to_planet_id = parseInt(select.value);
+      const res = await fetch(`/api/teams/${teamId}/planet`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to_planet_id })
+      });
+      const data = await res.json();
+      if (data.success) { alert('Planet updated!'); loadTeams(); }
+      else { alert('Failed to update planet: ' + data.error); }
+    }
+
+    async function deleteTeam(teamId) {
+      if (!confirm('Are you sure you want to delete this team?')) return;
+      const res = await fetch(`/api/teams/${teamId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) { alert('Team deleted.'); loadTeams(); }
+      else { alert('Failed to delete team: ' + data.error); }
+    }
+  </script>
+</head>
+<body>
+  <div class="topbar">
+    <h1 style="margin:0">Teacher Panel</h1>
+    <div class="actions">
+      <button id="submissionsBtn" class="submissions-btn" onclick="openSubmissions()">Submissions<span id="submissionsDot" class="dot"></span></button>
+      <button class="logout" onclick="logout()">Logout</button>
+    </div>
+  </div>
+  <div id="teamContainer"></div>
+  <script>
+    loadTeams();
+    function openSubmissions(){ window.location.href = 'approve.html'; }
+    async function checkSubmissions() {
+      try {
+        const r = await fetch('/api/submissions/pending');
+        const data = await r.json();
+        const dot = document.getElementById('submissionsDot');
+        if (!r.ok || !data.success) { dot.style.display = 'none'; return; }
+        const list = data.submissions || [];
+        const maxId = list.reduce((m, s) => Math.max(m, Number(s.submission_id||0)), 0);
+        const lastSeen = Number(localStorage.getItem('teacher_last_seen_submission') || 0);
+        dot.style.display = (maxId > lastSeen) ? 'inline-block' : 'none';
+      } catch { (document.getElementById('submissionsDot')||{}).style && (document.getElementById('submissionsDot').style.display = 'none'); }
+    }
+    checkSubmissions();
+    setInterval(checkSubmissions, 15000);
+    window.addEventListener('focus', checkSubmissions);
+  </script>
+</body>
+</html>

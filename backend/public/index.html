@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Login - Pandas Go To Space</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #101020;
+      color: white;
+      text-align: center;
+      margin-top: 10%;
+    }
+    .container {
+      background: #1c1c3c;
+      padding: 2em;
+      border-radius: 12px;
+      width: 300px;
+      margin: auto;
+    }
+    button, input {
+      margin-top: 1em;
+      padding: 0.7em;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    button {
+      background-color: green;
+      color: white;
+      cursor: pointer;
+      width: 100%;
+    }
+    input {
+      width: 100%;
+    }
+    select {
+      width: 100%;
+      padding: 0.6em;
+      margin-top: 1em;
+      font-size: 16px;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Pandas Go To Space</h1>
+    <p>Who are you?</p>
+    <button class="btn dark" onclick="showStudentLogin()">Student</button>
+    <button class="btn dark" onclick="location.href='teacher.html'">Teacher</button>
+
+    <div id="studentLogin" class="hidden">
+      <h3>Student Login</h3>
+      <input type="text" id="teamName" placeholder="Team name" autocomplete="off" />
+      <input type="password" id="teamPassword" placeholder="Password" autocomplete="new-password" />
+      <button onclick="loginTeam()">Login</button>
+      <p>or <a href="create_team.html" style="color: lightblue;">Create New Team</a></p>
+    </div>
+  </div>
+
+  <script>
+    function showStudentLogin() {
+      document.getElementById('studentLogin').classList.remove('hidden');
+      document.getElementById('teamName').value = '';
+      document.getElementById('teamPassword').value = '';
+    }
+
+    async function loginTeam() {
+      const teamName = document.getElementById('teamName').value.trim();
+      const password = document.getElementById('teamPassword').value.trim();
+      if (!teamName || !password) return alert("Please fill both fields");
+
+      try {
+        const res = await fetch("/api/teams");
+        const teams = await res.json();
+
+        const match = teams.find(t => t.team_name === teamName && t.password === password);
+        if (match) {
+          window.location.href = `planet.html?team_id=${match.team_id}`;
+        } else {
+          alert("❌ Invalid credentials");
+        }
+      } catch (err) {
+        alert("Error: " + err.message);
+      }
+    }
+  </script>
+  <script>
+    // Override with secure login handler and cache-safe behavior
+    function showStudentLogin() {
+      document.getElementById('studentLogin').classList.remove('hidden');
+      const n = document.getElementById('teamName');
+      const p = document.getElementById('teamPassword');
+      if (n) n.value = '';
+      if (p) p.value = '';
+    }
+
+    async function loginTeam() {
+      const teamName = document.getElementById('teamName').value.trim();
+      const password = document.getElementById('teamPassword').value.trim();
+      if (!teamName || !password) return alert('Please fill both fields');
+      try {
+        const res = await fetch('/api/teams/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ team_name: teamName, password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('teamName').value = '';
+          document.getElementById('teamPassword').value = '';
+          window.location.href = `planet.html?team_id=${data.team_id}`;
+        } else {
+          alert('Invalid credentials');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    // Clear sensitive inputs when page is restored from bfcache
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) {
+        const p = document.getElementById('teamPassword');
+        if (p) p.value = '';
+      }
+    });
+  </script>
+</body>
+</html>
+

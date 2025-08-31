@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Teacher Login</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    async function login() {
+      const password = document.getElementById('password').value;
+      try {
+        const res = await fetch('/api/teacher/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          document.getElementById('password').value = '';
+          window.location.replace('teacher.html');
+        } else {
+          document.getElementById('error').innerText = (data && data.error) || 'Incorrect password';
+        }
+      } catch (e) {
+        document.getElementById('error').innerText = e.message;
+      }
+    }
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { const p = document.getElementById('password'); if (p) p.value = ''; } });
+  </script>
+</head>
+<body>
+  <div class="container">
+    <h1>Teacher Login</h1>
+    <input type="password" id="password" placeholder="Enter teacher password" autocomplete="new-password">
+    <button onclick="login()">Login</button>
+    <p id="error" style="color: #ff8080;"></p>
+  </div>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Current Planet - Pandas Go To Space</title>
+  <style>
+    body { font-family: Arial; background: #101020; color: white; margin: 2em; }
+    .planet { text-align: center; margin-bottom: 2em; }
+    .planet img { max-width: 300px; border-radius: 15px; }
+    .exercise { background: #202040; margin: 1em 0; padding: 1em; border-radius: 10px; }
+    .approved { color: #4caf50; }
+    .rejected { color: #ff1744; }
+    .pending { color: #ff9100; }
+    #moveButton { display: none; margin-top: 2em; padding: 10px 20px; font-size: 18px; background: green; color: white; border: none; border-radius: 8px; cursor: pointer; }
+    #nextPlanetDropdown { display: none; margin-top: 1em; padding: 10px; font-size: 16px; }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+    <h2 style="margin:0; font-size:20px;">Team Status</h2>
+    <div style="display:flex; gap:8px;">
+      <button id="teamStatusToggle" style="padding:8px 12px; border-radius:8px; border:none; background:#2a4b8a; color:#fff; cursor:pointer;">Show team status</button>
+      <button id="teamStatusHide" style="display:none; padding:8px 12px; border-radius:8px; border:none; background:#6b2a2a; color:#fff; cursor:pointer;">Hide status</button>
+    </div>
+  </div>
+  <button id="studentLogout" style="float:right; padding:6px 10px; border:none; border-radius:6px; background:#444; color:#fff; cursor:pointer;">Logout</button>
+  <div id="teamStatusPanel" style="display:none; margin-bottom:16px; clear:both;">
+    <div id="teamsList" style="display:grid; gap:8px; margin-top:8px;"></div>
+  </div>
+
+  <div class="planet">
+    <h1 id="planetName">Loading Planet...</h1>
+    <img id="planetImage" src="" alt="Planet image" />
+    <p id="planetDescription"></p>
+  </div>
+  <div id="exercisesContainer"></div>
+  <button id="moveButton">Move to Next Planet</button>
+  <select id="nextPlanetDropdown"></select>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      // Verify student session and team_id before anything else
+      try {
+        const sess = await fetch('/api/teams/session');
+        const sdata = await sess.json();
+        const urlParams = new URLSearchParams(window.location.search);
+        const teamIdUrl = urlParams.get("team_id");
+        if (!sess.ok || !sdata.authenticated || String(sdata.team_id) !== String(teamIdUrl)) {
+          window.location.replace('index.html');
+          return;
+        }
+      } catch (_) {
+        window.location.replace('index.html');
+        return;
+      }
+      const urlParams = new URLSearchParams(window.location.search);
+      const teamId = urlParams.get("team_id");
+      if (!teamId) {
+        document.body.innerHTML = "<h2>No team ID provided in the URL.</h2>";
+        return;
+      }
+      let currentPlanetId = null;
+      let allApproved = false;
+      try {
+        const planetRes = await fetch(`/api/team/${teamId}/planet`);
+        const planet = await planetRes.json();
+        currentPlanetId = planet.planet_id;
+        document.getElementById("planetName").innerText = planet.name;
+        document.getElementById("planetImage").src = `/assets/${planet.image_url}`;
+        document.getElementById("planetDescription").innerText = planet.description;
+        const exercisesRes = await fetch(`/api/planet/${planet.planet_id}/exercises`);
+        const exercises = await exercisesRes.json();
+        // Correct endpoint for exercise status
+        const statusRes = await fetch(`/api/submissions/status?team_id=${teamId}&planet_id=${planet.planet_id}`);
+        const statuses = await statusRes.json();
+        const container = document.getElementById("exercisesContainer");
+        if (exercises.length === 0) {
+          container.innerHTML = "<p>No exercises for this planet.</p>";
+        } else {
+          let approvedCount = 0;
+          exercises.forEach(ex => {
+            const status = statuses.find(s => s.exercise_id === ex.exercise_id);
+            const div = document.createElement("div");
+            div.className = "exercise";
+            let statusText = "Not submitted";
+            let statusClass = "pending";
+            if (status?.is_approved === true) {
+              statusText = "Approved";
+              statusClass = "approved";
+              approvedCount++;
+            } else if (status?.is_approved === false) {
+              statusText = "Awaiting approval";
+              statusClass = "pending";
+            }
+            div.innerHTML = `
+              <strong>${ex.task}</strong><br>
+              <a href="${ex.instructions_url}" target="_blank">Instructions</a><br>
+              <p class="${statusClass}">${statusText}</p>
+              ${(status?.is_approved !== true) ? `
+                <input type="text" id="answer-${ex.exercise_id}" placeholder="Your answer" />
+                <button onclick="submitExercise(${teamId}, ${ex.exercise_id})">Submit</button>
+              ` : ''}
+            `;
+            container.appendChild(div);
+          });
+          if (approvedCount === exercises.length) {
+            allApproved = true;
+            document.getElementById("moveButton").style.display = "inline-block";
+            document.getElementById("nextPlanetDropdown").style.display = "inline-block";
+            const res = await fetch(`/api/planet/${currentPlanetId}/connections`);
+            const options = await res.json();
+            const dropdown = document.getElementById("nextPlanetDropdown");
+            options.forEach(opt => {
+              const option = document.createElement("option");
+              option.value = opt.to_planet_id;
+              option.textContent = `${opt.to_planet_id} - ${opt.to_planet_name}`;
+              dropdown.appendChild(option);
+            });
+          }
+        }
+      } catch (err) {
+        console.error("Error loading data:", err);
+        document.body.innerHTML = "<h2>Error loading planet or exercises.</h2>";
+      }
+      document.getElementById("moveButton")?.addEventListener("click", async () => {
+        if (!allApproved) return alert("All exercises must be approved!");
+        const nextId = document.getElementById("nextPlanetDropdown").value;
+        if (!nextId) return alert("Please select a planet to move to.");
+        const res = await fetch("/move", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ team_id: teamId, to_planet_id: parseInt(nextId) })
+        });
+        const data = await res.json();
+        if (data.success) {
+          const finalPlanet = 10;
+          if (parseInt(nextId) === finalPlanet) {
+            window.location.href = `success.html?team_id=${teamId}`;
+          } else {
+            window.location.href = `planet.html?team_id=${teamId}`;
+          }
+        } else {
+          alert("Move failed: " + data.error);
+        }
+      });
+      // Wire toggle: first click shows panel (only my team), then toggles all teams
+      const toggle = document.getElementById('teamStatusToggle');
+      const hideBtn = document.getElementById('teamStatusHide');
+      let statusVisible = false;
+      toggle?.addEventListener('click', async () => {
+        const panel = document.getElementById('teamStatusPanel');
+        if (!statusVisible) {
+          statusVisible = true;
+          panel.style.display = 'block';
+          hideBtn.style.display = 'inline-block';
+          if (!cachedTeamStats.length) {
+            await loadTeamStats(teamId);
+          }
+          showAllTeams = false; // start with only my team
+          renderTeamStats(teamId);
+          toggle.textContent = 'Show all teams';
+          return;
+        }
+        // Already visible: toggle between all teams and only my team
+        showAllTeams = !showAllTeams;
+        toggle.textContent = showAllTeams ? 'Show only my team' : 'Show all teams';
+        renderTeamStats(teamId);
+      });
+
+      hideBtn?.addEventListener('click', () => {
+        const panel = document.getElementById('teamStatusPanel');
+        panel.style.display = 'none';
+        statusVisible = false;
+        showAllTeams = false;
+        toggle.textContent = 'Show team status';
+        hideBtn.style.display = 'none';
+      });
+      // Logout behavior
+      document.getElementById('studentLogout')?.addEventListener('click', async () => {
+        try { await fetch('/api/teams/logout', { method: 'POST' }); } catch (_) {}
+        window.location.replace('index.html');
+      });
+      // Re-check on bfcache restore
+      window.addEventListener('pageshow', async (e) => {
+        try {
+          const r = await fetch('/api/teams/session');
+          const data = await r.json();
+          const teamIdParam = new URLSearchParams(window.location.search).get('team_id');
+          if (!r.ok || !data.authenticated || String(data.team_id) !== String(teamIdParam)) {
+            window.location.replace('index.html');
+          }
+        } catch (_) {
+          window.location.replace('index.html');
+        }
+      });
+    });
+    async function submitExercise(teamId, exerciseId) {
+      const answer = document.getElementById(`answer-${exerciseId}`).value;
+      const res = await fetch("/exercise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ team_id: teamId, exercise_id: exerciseId, answer })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert("Submitted! Awaiting approval.");
+        window.location.reload();
+      } else {
+        alert("Error: " + data.error);
+      }
+    }
+
+    let showAllTeams = false;
+    let cachedTeamStats = [];
+
+    function renderTeamStats(myTeamId) {
+      const list = document.getElementById('teamsList');
+      if (!cachedTeamStats.length) {
+        list.innerHTML = '<div style="color:#bbb">No teams yet.</div>';
+        return;
+      }
+      let rows = cachedTeamStats;
+      if (!showAllTeams) {
+        rows = rows.filter(t => (t.TEAM_ID ?? t.team_id) == myTeamId);
+      }
+      // Sort: my team first if showing all, then by stars desc
+      rows = rows.slice().sort((a,b) => {
+        const aid = (a.TEAM_ID ?? a.team_id);
+        const bid = (b.TEAM_ID ?? b.team_id);
+        if (showAllTeams) {
+          if (aid == myTeamId && bid != myTeamId) return -1;
+          if (bid == myTeamId && aid != myTeamId) return 1;
+        }
+        const as = (a.STARS ?? a.stars ?? 0);
+        const bs = (b.STARS ?? b.stars ?? 0);
+        return bs - as;
+      });
+      list.innerHTML = rows.map(t => `
+        <div style="background:#202040; padding:10px; border-radius:8px; display:flex; align-items:center; justify-content:space-between; ${((t.TEAM_ID ?? t.team_id)==myTeamId)?'outline:2px solid #41d1a7;':''}">
+          <div>
+            <strong>${t.TEAM_NAME || t.team_name}</strong>
+            <div style=\"color:#aaa; font-size:13px;\">Planet: ${(t.CURRENT_PLANET_NAME || t.current_planet_name) ?? 'Unknown'}</div>
+          </div>
+          <div style=\"display:flex; gap:12px; font-size:13px;\">
+            <span>Stars: <strong>${t.STARS ?? t.stars ?? 0}</strong></span>
+            <span>Fuel: <strong>${t.FUEL ?? t.fuel ?? 0}</strong></span>
+            <span>Gears: <strong>${t.GEARS ?? t.gears ?? 0}</strong></span>
+            <span>Research: <strong>${t.RESEARCH ?? t.research ?? 0}</strong></span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadTeamStats(myTeamId) {
+      try {
+        const res = await fetch('/api/teams/stats');
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed to load team stats');
+        cachedTeamStats = data.teams || [];
+        renderTeamStats(myTeamId);
+      } catch (e) {
+        const list = document.getElementById('teamsList');
+        list.innerHTML = `<div style=\"color:#f88\">${e.message}</div>`;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Create Team - Pandas Go To Space</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container card">
+    <h1 class="section-title">Create Your Team</h1>
+
+    <label>Team Name</label>
+    <input type="text" id="teamName" placeholder="Enter team name">
+
+    <label>Team Password</label>
+    <input type="password" id="teamPassword" placeholder="Create a password">
+
+    <label>Team Members (1-5)</label>
+    <div id="members">
+      <input type="text" placeholder="Member 1">
+      <input type="text" placeholder="Member 2">
+    </div>
+
+    <button class="btn" onclick="addMember()">+ Add Member</button>
+    <button class="btn primary" onclick="createTeam()">Create Team</button>
+
+    <p><a href="index.html">← Back to Dashboard</a></p>
+  </div>
+
+  <script>
+    let memberCount = 2;
+
+    function addMember() {
+      if (memberCount >= 5) return alert("Maximum 5 members allowed");
+      const input = document.createElement("input");
+      input.placeholder = `Member ${memberCount + 1}`;
+      document.getElementById("members").appendChild(input);
+      memberCount++;
+    }
+
+    async function createTeam() {
+      const teamName = document.getElementById("teamName").value.trim();
+      const teamPassword = document.getElementById("teamPassword").value.trim();
+      const members = [...document.querySelectorAll("#members input")].map(el => el.value.trim()).filter(Boolean);
+
+      if (!teamName || !teamPassword || members.length < 1) {
+        return alert("Please fill in team name, password, and at least one member");
+      }
+
+      const res = await fetch("/teams", {
+        method: "POST",
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ team_name: teamName, password: teamPassword, members })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        window.location.href = `planet.html?team_id=${data.team_id}`;
+      } else {
+        alert("❌ Failed: " + data.error);
+      }
+    }
+  </script>
+</body>
+</html>
+

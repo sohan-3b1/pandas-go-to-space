@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Move to Next Planet - Pandas Go To Space</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Move to a New Planet</h1>
+    <div id="options"></div>
+    <button onclick="submitMove()">Submit Move</button>
+    <p><a href="index.html">← Back to Dashboard</a></p>
+  </div>
+
+  <script>
+    const teamId = new URLSearchParams(window.location.search).get("team_id");
+    if (!teamId) location.href = "create_team.html";
+
+    let selectedPlanetId = null;
+
+    async function loadConnections() {
+      const res = await fetch(`/api/team/${teamId}/planet`);
+      const planet = await res.json();
+      const fromId = planet.planet_id;
+
+      const connRes = await fetch(`/api/connections/from/${fromId}`);
+      const connections = await connRes.json();
+
+      const container = document.getElementById("options");
+      connections.forEach(conn => {
+        const label = document.createElement("label");
+        label.innerHTML = `<input type="radio" name="move" value="${conn.to_planet_id}" onchange="selectPlanet(${conn.to_planet_id})"> Move to ${conn.to_planet_name}`;
+        container.appendChild(label);
+        container.appendChild(document.createElement("br"));
+      });
+    }
+
+    function selectPlanet(pid) {
+      selectedPlanetId = pid;
+    }
+
+    async function submitMove() {
+      if (!selectedPlanetId) return alert("Select a destination planet");
+      const res = await fetch("/move", {
+        method: "POST",
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ team_id: teamId, to_planet_id: selectedPlanetId })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert("Move submitted!");
+        location.href = `exercise.html?team_id=${teamId}`;
+      } else {
+        alert("Error: " + data.error);
+      }
+    }
+
+    loadConnections();
+  </script>
+</body>
+</html>
